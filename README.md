@@ -1,18 +1,19 @@
 # ADNANI FUTURES AI — Rebuild Foundation
 
-Research-only Telegram and Cloudflare Worker foundation. This is a new, isolated workspace scaffold; it is not connected to GitHub, Cloudflare, or the production Telegram bot. It includes an uncredentialed, read-only KuCoin Futures REST adapter, but a direct API smoke test from the sandbox was blocked by DNS resolution.
+Research-only Telegram and Cloudflare Worker foundation. The code is pushed to the isolated `work/telegram-first-mvp` branch and PR #1; it is not deployed to Cloudflare or connected to the production Telegram bot. It includes an uncredentialed, read-only KuCoin Futures REST adapter, but a direct API smoke test from the sandbox was blocked by DNS resolution.
 
 ## Current scope
 
 - `POST /telegram/webhook`: validates Telegram's webhook secret header, parses updates, persists idempotency, stores the sender record, and responds to `/start`, `/help`, and `/status`.
 - `GET /health`: checks D1 reachability and explicitly reports that market/signal engines are not configured.
-- D1 migration: minimal user, Telegram update, signal lifecycle, signal event, and audit tables.
+- D1 migrations: minimal user, Telegram update, signal lifecycle, signal event, audit, and append-only paper-trade ledger tables.
 - Pure helpers: canonical symbol/candle validation, stale/open candle rejection, paper-risk math capped at 1%, and conservative candle outcome resolution.
 - Read-only KuCoin Futures adapter for active linear USDT-settled contracts and closed OHLCV, plus a single-contract 4h/1h/15m scanner.
 - Experimental deterministic breakout candidate engine; emits only `WATCH`, demands an explicit cost assumption, and marks confidence uncalibrated and validation unverified.
+- Prefix-only backtest replay and paper-trade lifecycle/DAO; locally tested, but not yet run on verified historical market data, connected to Worker workflows, or migrated into Cloudflare D1.
 - Node built-in tests and CI syntax/test checks.
 
-Not implemented: production wiring of the adapter/engine into the Worker, verified live exchange access from Cloudflare, reproducible backtesting, paper-trading ledger, admin allowlist, subscriptions, dashboard, universe-wide Cron scanning, or production deployment. The strategy is not validated and no performance claims are made. No trade execution exists or is planned in this foundation. A signal table is a schema only, not evidence of production signal generation.
+Not implemented: production wiring of the adapter/engine and paper ledger into Worker workflows, verified live exchange access from Cloudflare, historical-data backtest run, funding/slippage separation, walk-forward and out-of-sample validation, admin allowlist, subscriptions, dashboard, universe-wide Cron scanning, or production deployment. The strategy is not validated and no performance claims are made. No trade execution exists or is planned in this foundation. A signal table is a schema only, not evidence of production signal generation.
 
 ## Local tests
 
