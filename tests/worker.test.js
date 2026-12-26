@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/index.js';
+import { isValidTelegramSecret, parseTelegramCommand } from '../src/security.js';
+
+class FakeDB {
+  constructor() { this.updates = new Set(); this.users = new Map(); }
+  prepare(sql) {
+    const db = this;
+    let values = [];
+    const q = {
+      bind(...args) { values = args; return q; },
+      async first() { return { ok: 1 }; },
+      async run() {
+        if (sql.startsWith('INSERT OR IGNORE INTO telegram_updates')) {
+          const id = values[0];
+          if (db.updates.has(id)) return { meta: { changes: 0 } };
+          db.updates.add(id); return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith('DELETE FROM telegram_updates')) {
+          db.updates.delete(values[0]); return { meta: { changes: 1 } };
+        }
+        if (sql.includes('INSERT INTO users')) {
+          db.users.set(values[0], values); return { meta: { changes: 1 } };
+        }
+        throw new Error(`Unexpected SQL: ${sql}`);
+      },
+    };
+    return q;
+  }
+}
+
+const env = () => ({ DB: new FakeDB(), TELEGRAM_WEBHOOK_SECRET: 'test-secret', TELEGRAM_BOT_TOKEN: 'test-token' });
+
+test('constant-time secret helper accepts only exact non-empty matches', () => {
+  assert.equal(isValidTelegramSecret('abc', 'abc'), true);
+  assert.equal(isValidTelegramSecret('abd', 'abc'), false);
+  assert.equal(isValidTelegramSecret('', ''), false);
+  assert.equal(isValidTelegramSecret(null, 'abc'), false);
+});
+
+test('command parser accepts bot suffix and rejects malformed input', () => {
+  assert.equal(parseTelegramCommand('/start@MyBot'), 'start');
+  assert.equal(parseTelegramCommand(' /STATUS '), 'status');
+  assert.equal(parseTelegramCommand('📡 وضعیت سامانه'), 'status');
+  assert.equal(parseTelegramCommand('🆘 راهنما'), 'help');
+  assert.equal(parseTelegramCommand('/do-this'), '');
+  assert.equal(parseTelegramCommand(null), '');
+});
+
+test('health route reports database reachable and signals not configured', async () => {
+  const response = await worker.fetch(new Request('https://worker.test/health'), env());
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: 'ok', database: 'reachable', signals: 'not_configured' });
+});
+
+test('webhook rejects requests with the wrong secret', async () => {
+  const e = env();
+  const response = await worker.fetch(new Request('https://worker.test/telegram/webhook', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': 'wrong' },
+    body: JSON.stringify({ update_id: 1 }),
+  }), e);
+  assert.equal(response.status, 401);
+  assert.equal(e.DB.updates.size, 0);
+});
+
+test('webhook records a valid update once and suppresses duplicate delivery', async () => {
+  const e = env();
+  const originalFetch = globalThis.fetch;
+  let sends = 0;
+  globalThis.fetch = async () => { sends += 1; return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 }); };
+  try {
+    const makeRequest = () => new Request('https://worker.test/telegram/webhook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': 'test-secret' },
+      body: JSON.stringify({ update_id: 23, message: { text: '/start', chat: { id: 99 }, from: { id: 99, first_name: 'Test' } } }),
+    });
+    const first = await worker.fetch(makeRequest(), e);
+    const second = await worker.fetch(makeRequest(), e);
+    assert.equal(first.status, 200);
+    assert.deepEqual(await first.json(), { ok: true, duplicate: false });
+    assert.deepEqual(await second.json(), { ok: true, duplicate: true });
+    assert.equal(sends, 1);
+    assert.equal(e.DB.users.size, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

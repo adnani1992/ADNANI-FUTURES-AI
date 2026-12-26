@@ -1,0 +1,15 @@
+name = "adnani-futures-ai-rebuild"
+main = "src/index.js"
+compatibility_date = "2026-12-27"
+
+[vars]
+APP_ENV = "development"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "adnani-futures-ai"
+database_id = "REPLACE_WITH_NEW_OR_CONFIRMED_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[triggers]
+crons = []
