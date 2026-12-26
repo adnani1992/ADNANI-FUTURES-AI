@@ -64,6 +64,29 @@ test('webhook rejects requests with the wrong secret', async () => {
   assert.equal(e.DB.updates.size, 0);
 });
 
+test('webhook rejects unsupported content types before reading the payload', async () => {
+  const response = await worker.fetch(new Request('https://worker.test/telegram/webhook', {
+    method: 'POST', headers: { 'x-telegram-bot-api-secret-token': 'test-secret' }, body: 'not-json',
+  }), env());
+  assert.equal(response.status, 415);
+  assert.deepEqual(await response.json(), { error: 'unsupported_media_type' });
+});
+
+test('webhook rejects malformed and oversized JSON payloads', async () => {
+  const makeRequest = (body) => new Request('https://worker.test/telegram/webhook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': 'test-secret' },
+    body,
+  });
+  const malformed = await worker.fetch(makeRequest('{'), env());
+  assert.equal(malformed.status, 400);
+  assert.deepEqual(await malformed.json(), { error: 'invalid_json' });
+
+  const oversized = await worker.fetch(makeRequest(JSON.stringify({ update_id: 1, padding: 'x'.repeat(64 * 1024) })), env());
+  assert.equal(oversized.status, 413);
+  assert.deepEqual(await oversized.json(), { error: 'payload_too_large' });
+});
+
 test('webhook records a valid update once and suppresses duplicate delivery', async () => {
   const e = env();
   const originalFetch = globalThis.fetch;
@@ -82,6 +105,33 @@ test('webhook records a valid update once and suppresses duplicate delivery', as
     assert.deepEqual(await second.json(), { ok: true, duplicate: true });
     assert.equal(sends, 1);
     assert.equal(e.DB.users.size, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('menu actions do not fabricate scan results or performance statistics', async () => {
+  const e = env();
+  const originalFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (_url, options) => {
+    sent.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+  };
+  try {
+    for (const [updateId, text] of [[31, '🔍 شروع اسکن'], [32, '📈 عملکرد']]) {
+      const response = await worker.fetch(new Request('https://worker.test/telegram/webhook', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': 'test-secret' },
+        body: JSON.stringify({ update_id: updateId, message: { text, chat: { id: 99 }, from: { id: 99 } } }),
+      }), e);
+      assert.equal(response.status, 200);
+    }
+    assert.equal(sent.length, 2);
+    assert.match(sent[0], /اسکن بازار هنوز فعال نیست/);
+    assert.match(sent[1], /بک‌تست روی دادهٔ تاریخی تأییدشده اجرا نشده/);
+    assert.match(sent[1], /در Cloudflare اعمال نشده/);
+    assert.doesNotMatch(sent.join('\n'), /نرخ برد\s*[:=]\s*\d/);
   } finally {
     globalThis.fetch = originalFetch;
   }

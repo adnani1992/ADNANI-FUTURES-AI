@@ -29,7 +29,7 @@ function checkSeries(candles, timeframe, now) {
   if (candles.some((c) => c.quality !== 'valid' || c.timeframe !== timeframe)) throw new TypeError(`invalid_${timeframe}_series`);
   const interval = TIMEFRAME_MS[timeframe];
   for (let i = 1; i < candles.length; i += 1) {
-    if (candles[i].openTime - candles[i - 1].openTime > interval + 1) throw new Error(`gapped_${timeframe}_series`);
+    if (candles[i].openTime - candles[i - 1].openTime !== interval) throw new Error(`gapped_${timeframe}_series`);
   }
   if (candles.at(-1).closeTime > now || now - candles.at(-1).closeTime > interval * 1.1) throw new Error(`stale_or_open_${timeframe}_series`);
 }
@@ -55,6 +55,10 @@ export function generateCandidate({ candles4h, candles1h, candles15m, now = Date
   for (const [candles, tf] of [[candles4h, '4h'], [candles1h, '1h'], [candles15m, '15m']]) checkSeries(candles, tf, now);
   const symbol = candles15m[0].symbol;
   if ([...candles4h, ...candles1h].some((c) => c.symbol !== symbol)) throw new TypeError('mixed_symbol_timeframes');
+  const signalCloseTime = candles15m.at(-1).closeTime;
+  if (candles4h.at(-1).closeTime > signalCloseTime || candles1h.at(-1).closeTime > signalCloseTime) {
+    return Object.freeze({ status: 'REJECTED', reason: 'HIGHER_TIMEFRAME_NOT_CLOSED_AT_SIGNAL_TIME' });
+  }
   if (!Number.isFinite(tickSize) || tickSize <= 0) return Object.freeze({ status: 'REJECTED', reason: 'EXCHANGE_TICK_SIZE_REQUIRED' });
   if (!Number.isFinite(roundTripCostRate) || roundTripCostRate < 0 || roundTripCostRate >= 0.1) {
     return Object.freeze({ status: 'REJECTED', reason: 'COST_ASSUMPTION_REQUIRED_OR_INVALID' });

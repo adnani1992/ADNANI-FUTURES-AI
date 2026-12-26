@@ -81,3 +81,18 @@ test('rejects higher timeframe conflict rather than forcing a trade direction', 
   input.candles1h = series('1h', 30, (i) => { const close = 200 - i * 0.5; return { open: close + 0.1, high: close + 0.2, low: close - 0.2, close, volume: 100 }; });
   assert.equal(generateCandidate(input).reason, 'HIGHER_TIMEFRAME_CONFLICT');
 });
+
+test('fails closed when candle timestamps do not follow exact timeframe cadence', () => {
+  const input = inputs();
+  input.candles15m[10] = { ...input.candles15m[10], openTime: input.candles15m[10].openTime + 1 };
+  assert.throws(() => generateCandidate(input), /gapped_15m/);
+});
+
+test('rejects higher-timeframe candles that closed after the signal candle', () => {
+  const input = inputs();
+  const index = input.candles1h.length - 1;
+  input.candles1h[index] = { ...input.candles1h[index], closeTime: input.candles15m.at(-1).closeTime + 1 };
+  assert.deepEqual(generateCandidate(input), {
+    status: 'REJECTED', reason: 'HIGHER_TIMEFRAME_NOT_CLOSED_AT_SIGNAL_TIME',
+  });
+});
