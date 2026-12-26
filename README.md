@@ -13,7 +13,7 @@ Research-only Telegram and Cloudflare Worker foundation. The code is pushed to t
 - Prefix-only backtest replay and paper-trade lifecycle/DAO; locally tested, but not yet run on verified historical market data, connected to Worker workflows, or migrated into Cloudflare D1.
 - Node built-in tests and CI syntax/test checks.
 
-Not implemented: production wiring of the adapter/engine and paper ledger into Worker workflows, verified live exchange access from Cloudflare, historical-data backtest run, funding/slippage separation, walk-forward and out-of-sample validation, admin allowlist, subscriptions, dashboard, universe-wide Cron scanning, or production deployment. The strategy is not validated and no performance claims are made. No trade execution exists or is planned in this foundation. A signal table is a schema only, not evidence of production signal generation.
+Not implemented: production wiring of the adapter/engine and paper ledger into Worker workflows, Telegram event delivery/outbox and recipient opt-in, verified live exchange access from Cloudflare, historical-data backtest run, funding/slippage separation, walk-forward and out-of-sample validation, admin allowlist, subscriptions, dashboard, universe-wide Cron scanning, or production deployment. The strategy is not validated and no performance claims are made. No trade execution exists or is planned in this foundation. A signal table is a schema only, not evidence of production signal generation.
 
 ## Local tests
 

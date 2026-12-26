@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPaperTradeState, advancePaperTrade } from '../src/lifecycle.js';
 import { createPaperTradeRecord, savePaperTradeStep } from '../src/db.js';
+import { createPaperTradeFromCandidate, advanceAndPersistPaperTrade } from '../src/paper-service.js';
 
 class PaperLedgerDB {
   constructor() { this.trades = new Map(); this.events = new Map(); }
@@ -97,5 +98,26 @@ test('paper ledger step replay is idempotent and stale divergent writers conflic
   const divergent = advancePaperTrade(initial, timedCandle(900_000, { open: 101, high: 102, low: 99, close: 101 }));
   assert.deepEqual(await savePaperTradeStep(db, initial, divergent.state, divergent.events), { status: 'CONFLICT', eventsInserted: 0 });
   assert.equal(db.trades.get(initial.id).state_json, JSON.stringify(first.state));
+  assert.equal(db.events.size, 2);
+});
+
+test('paper service accepts only explicit WATCH candidates and releases events only after first persistence', async () => {
+  const db = new PaperLedgerDB();
+  const candidate = {
+    id: 'paper-service-1', symbol: 'BTC-USDT', direction: 'LONG', status: 'WATCH',
+    execution: 'NO_ORDERS; WATCH_ONLY', confidence: 'NOT_CALIBRATED', strategyVersion: 'test-v1',
+    entry: 100, stopLoss: 95, tp1: 105, tp2: 110, tp3: 115,
+  };
+  await assert.rejects(createPaperTradeFromCandidate(db, { ...candidate, status: 'ACTIVE' }, { roundTripCostRate: 0.001 }), /research_watch_candidate/);
+  const state = await createPaperTradeFromCandidate(db, candidate, { roundTripCostRate: 0.001, createdAt: '2026-12-27T00:00:00.000Z' });
+  const candle = timedCandle(0, { open: 100, high: 106, low: 99.5, close: 105 });
+  const first = await advanceAndPersistPaperTrade(db, state, candle, '2026-12-27T00:15:00.000Z');
+  assert.equal(first.status, 'UPDATED');
+  assert.equal(first.state.status, 'TP1');
+  assert.equal(first.newlyPersistedEvents.length, 2);
+
+  const replay = await advanceAndPersistPaperTrade(db, state, candle);
+  assert.equal(replay.status, 'ALREADY_SAVED');
+  assert.equal(replay.newlyPersistedEvents.length, 0);
   assert.equal(db.events.size, 2);
 });
