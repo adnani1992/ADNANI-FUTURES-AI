@@ -1,6 +1,6 @@
 # ADNANI FUTURES AI — Rebuild Foundation
 
-Research-only Telegram and Cloudflare Worker foundation. The code is pushed to the isolated `work/telegram-first-mvp` branch and PR #1; it is not deployed to Cloudflare or connected to the production Telegram bot. It includes an uncredentialed, read-only KuCoin Futures REST adapter, but a direct API smoke test from the sandbox was blocked by DNS resolution.
+Research-only Telegram and Cloudflare Worker foundation. The code is pushed to the isolated `work/telegram-first-mvp` branch and PR #1; no Worker is deployed and the production Telegram bot is not connected. A dedicated staging D1 exists and has the repository migrations applied. The code includes an uncredentialed, read-only KuCoin Futures REST adapter, but a direct API smoke test from the sandbox was blocked by DNS resolution.
 
 ## Current scope
 
@@ -10,7 +10,7 @@ Research-only Telegram and Cloudflare Worker foundation. The code is pushed to t
 - Pure helpers: canonical symbol/candle validation, stale/open candle rejection, paper-risk math capped at 1%, and conservative candle outcome resolution.
 - Read-only KuCoin Futures adapter for active linear USDT-settled contracts and closed OHLCV, plus a single-contract 4h/1h/15m scanner.
 - Experimental deterministic breakout candidate engine; emits only `WATCH`, demands an explicit cost assumption, and marks confidence uncalibrated and validation unverified.
-- Prefix-only backtest replay and paper-trade lifecycle/DAO; locally tested, but not yet run on verified historical market data, connected to Worker workflows, or migrated into Cloudflare D1.
+- Prefix-only backtest replay and paper-trade lifecycle/DAO; locally tested and migrated to the dedicated staging D1, but not yet run on verified historical market data or connected to Worker workflows.
 - Node built-in tests and CI syntax/test checks.
 
 Not implemented: production wiring of the adapter/engine and paper ledger into Worker workflows, Telegram event delivery/outbox and recipient opt-in, verified live exchange access from Cloudflare, historical-data backtest run, funding/slippage separation, walk-forward and out-of-sample validation, admin allowlist, subscriptions, dashboard, universe-wide Cron scanning, or production deployment. The strategy is not validated and no performance claims are made. No trade execution exists or is planned in this foundation. A signal table is a schema only, not evidence of production signal generation.
@@ -24,13 +24,13 @@ npm run check
 npm test
 ```
 
-## Cloudflare setup (not performed)
+## Cloudflare status (staging database only)
 
-1. Create a new D1 database or identify the intended isolated database, then replace the placeholder `database_id` in `wrangler.toml`.
-2. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` as Worker secrets; never place them in this repository.
-3. Apply the migration only to the new/confirmed database.
-4. Deploy to a separate staging Worker, configure Telegram webhook with its secret token, then validate health and bot behavior.
-5. Do not point the production Telegram bot at this Worker until a separate release review and explicit approval.
+1. Dedicated D1 `adnani-futures-ai-rebuild-staging` (`abb879f3-d653-431a-86d0-0ca228b095b7`) was created; migrations `0001_init.sql` and `0002_paper_ledger.sql` were applied and the schema/history were read-back verified.
+2. `wrangler.toml` targets only `adnani-futures-ai-rebuild-staging`; no Worker has been deployed.
+3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` as Worker secrets; never place them in this repository.
+4. A separate staging Worker may be deployed later, then its health and bot behavior must be validated end-to-end.
+5. Do not point the production Telegram bot at any Worker until a separate release review and explicit approval.
 
 ## Safe defaults
 

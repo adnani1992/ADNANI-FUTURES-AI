@@ -1,14 +1,14 @@
-name = "adnani-futures-ai-rebuild"
+name = "adnani-futures-ai-rebuild-staging"
 main = "src/index.js"
 compatibility_date = "2026-12-27"
 
 [vars]
-APP_ENV = "development"
+APP_ENV = "staging"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "adnani-futures-ai"
-database_id = "REPLACE_WITH_NEW_OR_CONFIRMED_D1_DATABASE_ID"
+database_name = "adnani-futures-ai-rebuild-staging"
+database_id = "abb879f3-d653-431a-86d0-0ca228b095b7"
 migrations_dir = "migrations"
 
 [triggers]
