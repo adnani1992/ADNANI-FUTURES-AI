@@ -109,3 +109,29 @@ test('webhook records a valid update once and suppresses duplicate delivery', as
     globalThis.fetch = originalFetch;
   }
 });
+
+test('menu actions do not fabricate scan results or performance statistics', async () => {
+  const e = env();
+  const originalFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (_url, options) => {
+    sent.push(JSON.parse(options.body).text);
+    return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+  };
+  try {
+    for (const [updateId, text] of [[31, '🔍 شروع اسکن'], [32, '📈 عملکرد']]) {
+      const response = await worker.fetch(new Request('https://worker.test/telegram/webhook', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': 'test-secret' },
+        body: JSON.stringify({ update_id: updateId, message: { text, chat: { id: 99 }, from: { id: 99 } } }),
+      }), e);
+      assert.equal(response.status, 200);
+    }
+    assert.equal(sent.length, 2);
+    assert.match(sent[0], /اسکن بازار هنوز فعال نیست/);
+    assert.match(sent[1], /بک‌تست بدون lookahead/);
+    assert.doesNotMatch(sent.join('\n'), /نرخ برد\s*[:=]\s*\d/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

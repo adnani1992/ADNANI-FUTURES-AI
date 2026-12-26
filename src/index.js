@@ -1,12 +1,7 @@
 import { isValidTelegramSecret, parseTelegramCommand } from './security.js';
 import { recordUpdateOnce, releaseUpdate, upsertUser } from './db.js';
-import { sendTelegramMessage } from './telegram.js';
+import { MAIN_MENU, sendTelegramMessage } from './telegram.js';
 
-const MENU = {
-  keyboard: [[{ text: '📡 وضعیت سامانه' }, { text: '🆘 راهنما' }]],
-  resize_keyboard: true,
-  is_persistent: true,
-};
 const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
 
 function json(body, status = 200) {
@@ -71,18 +66,38 @@ async function handleCommand(update, env) {
   let text;
   switch (command) {
     case 'start':
-      text = 'به ADNANI FUTURES AI خوش آمدید. این سامانه پژوهشی است و معاملهٔ واقعی انجام نمی‌دهد. از دکمه‌های زیر استفاده کنید.';
+      text = 'به ADNANI FUTURES AI خوش آمدید.\n\nاین سامانه در وضعیت توسعه و اعتبارسنجی است؛ معاملهٔ واقعی ارسال نمی‌کند و سود را تضمین نمی‌کند. برای مشاهدهٔ وضعیت فعلی یا راهنما از منوی زیر استفاده کنید.';
       break;
     case 'help':
-      text = 'دستورهای در دسترس: /start، /help، /status. اسکن بازار و تولید سیگنال تا زمان اتصال و اعتبارسنجی منبع داده فعال نیست.';
+      text = 'راهنمای ADNANI FUTURES AI\n\n📡 وضعیت سامانه: بررسی اتصال فعلی Worker و پایگاه داده.\n🔍 اسکن بازار، سیگنال‌ها، رصد و تاریخچه: تا اتصال موتور، ذخیره‌سازی و آزمون end-to-end فعال نیستند.\n📈 عملکرد: تا تکمیل بک‌تست زمانی و دفتر Paper Trading، آمار عملکردی منتشر نمی‌شود.\n🧠 تحلیلگر AI: در این نسخه فعال نیست؛ Entry/SL/TP را مدل زبانی تعیین نمی‌کند.\n⚙️ تنظیمات و اشتراک: هنوز پیاده‌سازی نشده‌اند.\n\nدستورها: /start، /help، /status. هیچ سفارش واقعی ثبت نمی‌شود.';
       break;
     case 'status':
       text = await statusMessage(env);
       break;
+    case 'scan':
+      text = '🔍 اسکن بازار هنوز فعال نیست. اتصال Worker به موتور، منبع دادهٔ تأییدشده، زمان‌بندی و ثبت پایدار نتایج کامل نشده است؛ بنابراین هیچ فهرست یا سیگنال ساختگی نمایش داده نمی‌شود.';
+      break;
+    case 'signals':
+    case 'watch':
+    case 'history':
+      text = '📭 نمایش سیگنال‌ها هنوز فعال نیست. موتور به مسیر پایدار ثبت و بازیابی در D1 متصل نشده؛ بنابراین نبود داده را با «صفر سیگنال» یا نتیجهٔ ساختگی جایگزین نمی‌کنیم.';
+      break;
+    case 'performance':
+      text = '📈 آمار عملکرد در دسترس نیست. بک‌تست بدون lookahead و دفتر Paper Trading هنوز تکمیل و اعتبارسنجی نشده‌اند؛ نرخ برد، سود یا دقت منتشر نمی‌شود.';
+      break;
+    case 'ai':
+      text = '🧠 تحلیلگر هوش مصنوعی در این نسخه فعال نیست. هر تحلیل آینده فقط توضیح تکمیلی خواهد بود؛ تعیین Entry، Stop Loss، Take Profit و وضعیت معامله به آن سپرده نمی‌شود.';
+      break;
+    case 'settings':
+      text = '⚙️ تنظیمات شخصی هنوز پیاده‌سازی نشده است. برای ایمنی، هیچ مقدار صرافی یا کلید خصوصی از طریق ربات درخواست نمی‌شود.';
+      break;
+    case 'subscription':
+      text = '💎 مدیریت اشتراک و دسترسی کاربران هنوز پیاده‌سازی نشده است.';
+      break;
     default:
       text = 'این قابلیت هنوز پیاده‌سازی و اعتبارسنجی نشده است. برای راهنما /help را بفرستید.';
   }
-  await sendTelegramMessage(env, chatId, text, MENU);
+  await sendTelegramMessage(env, chatId, text, MAIN_MENU);
 }
 
 async function statusMessage(env) {
@@ -93,7 +108,7 @@ async function statusMessage(env) {
   } catch {
     // Do not expose internal error details to Telegram users.
   }
-  return `وضعیت سامانه: ربات دریافت webhook را انجام می‌دهد. پایگاه داده: ${database}. موتور بازار/سیگنال: غیرفعال تا زمان پیاده‌سازی و آزمون.`;
+  return `📡 وضعیت سامانه\n\nWebhook: درخواست به Worker رسیده است.\nپایگاه داده: ${database}.\nموتور بازار و اسکن زمان‌بندی‌شده: غیرفعال.\nتولید/ذخیرهٔ سیگنال: غیرفعال.\nمعاملهٔ واقعی: غیرفعال؛ این سامانه سفارش ارسال نمی‌کند.\n\nاین پاسخ فقط وضعیت همین درخواست را نشان می‌دهد و به معنی سلامت عملیاتی end-to-end نیست.`;
 }
 
 export default {
