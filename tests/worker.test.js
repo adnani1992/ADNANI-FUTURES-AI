@@ -129,7 +129,8 @@ test('menu actions do not fabricate scan results or performance statistics', asy
     }
     assert.equal(sent.length, 2);
     assert.match(sent[0], /اسکن بازار هنوز فعال نیست/);
-    assert.match(sent[1], /بک‌تست بدون lookahead/);
+    assert.match(sent[1], /بک‌تست روی دادهٔ تاریخی تأییدشده اجرا نشده/);
+    assert.match(sent[1], /در Cloudflare اعمال نشده/);
     assert.doesNotMatch(sent.join('\n'), /نرخ برد\s*[:=]\s*\d/);
   } finally {
     globalThis.fetch = originalFetch;
