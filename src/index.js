@@ -7,12 +7,51 @@ const MENU = {
   resize_keyboard: true,
   is_persistent: true,
 };
+const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
+}
+
+async function readTelegramUpdate(request) {
+  const contentType = request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  if (contentType !== 'application/json') return { error: 'unsupported_media_type' };
+  const contentLength = request.headers.get('content-length');
+  if (contentLength !== null && (!/^\d+$/.test(contentLength) || Number(contentLength) > MAX_WEBHOOK_BODY_BYTES)) {
+    return { error: Number(contentLength) > MAX_WEBHOOK_BODY_BYTES ? 'payload_too_large' : 'invalid_content_length' };
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) return { error: 'invalid_json' };
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_WEBHOOK_BODY_BYTES) {
+        await reader.cancel();
+        return { error: 'payload_too_large' };
+      }
+      chunks.push(value);
+    }
+    if (totalBytes === 0) return { error: 'invalid_json' };
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { update: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) };
+  } catch {
+    return { error: 'invalid_json' };
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 async function handleCommand(update, env) {
@@ -78,12 +117,12 @@ export default {
       return json({ error: 'unauthorized' }, 401);
     }
 
-    let update;
-    try {
-      update = await request.json();
-    } catch {
-      return json({ error: 'invalid_json' }, 400);
+    const parsed = await readTelegramUpdate(request);
+    if (parsed.error) {
+      const status = parsed.error === 'payload_too_large' ? 413 : parsed.error === 'unsupported_media_type' ? 415 : 400;
+      return json({ error: parsed.error }, status);
     }
+    const update = parsed.update;
     if (!Number.isSafeInteger(update?.update_id) || update.update_id < 0) {
       return json({ error: 'invalid_update' }, 400);
     }
